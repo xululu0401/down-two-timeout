@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>落后两分的暂停</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; background: #eef1ee; color: #1f2622; line-height: 1.6; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 20px 14px 40px; }
+  h1 { font-size: 26px; letter-spacing: 1px; }
+  .lead { color: #4f5b54; font-size: 14px; margin: 4px 0 14px; }
+  .card { background: #fff; border-radius: 10px; padding: 14px; border: 1px solid #cfd8d1; margin-bottom: 14px; min-width: 0; }
+  .card h2 { font-size: 15px; font-weight: 600; margin-bottom: 8px; overflow-wrap: anywhere; }
+  label { font-size: 12px; color: #4f5b54; display: block; overflow-wrap: anywhere; }
+  input, select { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid #a9b8ad; border-radius: 6px; width: 100%; min-width: 0; background: #fff; font-variant-numeric: tabular-nums; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; margin-top: 8px; }
+  .grid > div { min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; }
+  .grid .w2 { grid-column: span 2; }
+  .bad { border-color: #b3362b !important; background: #fff0ed !important; }
+  button { font: inherit; font-size: 13px; padding: 6px 11px; border-radius: 6px; border: 1px solid #1f5e43; background: #1f5e43; color: #fff; cursor: pointer; }
+  button.ghost { background: #fff; color: #1f5e43; }
+  .presets, .dl { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .err { display: none; background: #fff0ed; border: 1px solid #ecb4aa; color: #8e2318; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; overflow-wrap: anywhere; }
+  .muted { color: #67736b; font-size: 12px; overflow-wrap: anywhere; }
+  .board { background: #23382d; color: #eef5ef; border-color: #1a2a21; }
+  .board h2 { color: #cfe3d4; }
+  .verdict { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .mag { display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%; background: #f2c14e; color: #23382d; font-size: 28px; font-weight: 900; flex: none; }
+  .mag.two { background: #8fd0ff; } .mag.tie { background: #d9d9d9; font-size: 18px; }
+  #big { font-size: 15px; overflow-wrap: anywhere; min-width: 0; flex: 1; } #big b { font-size: 24px; font-variant-numeric: tabular-nums; }
+  #facts { margin: 10px 0 0 18px; font-size: 13px; } #facts li { margin: 3px 0; overflow-wrap: anywhere; }
+  canvas { display: block; width: 100%; height: auto; border-radius: 8px; }
+  .tbl { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { border-bottom: 1px solid #e2e8e3; padding: 5px 6px; text-align: right; white-space: nowrap; } th:first-child, td:first-child { text-align: left; }
+  td.pk { font-weight: 700; color: #1f5e43; }
+  .parts { display: grid; gap: 6px; }
+  .prow { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 3fr) 56px; gap: 8px; align-items: center; font-size: 13px; }
+  .prow span { overflow-wrap: anywhere; } .bar { height: 12px; border-radius: 6px; background: #e2e8e3; overflow: hidden; } .bar i { display: block; height: 100%; }
+  .prow b { text-align: right; font-variant-numeric: tabular-nums; }
+  #cells { display: grid; gap: 3px; font-size: 12px; }
+  #cells .c { border: 0; border-radius: 4px; padding: 6px 2px; text-align: center; font-variant-numeric: tabular-nums; color: #1f2622; line-height: 1.3; }
+  #cells .c.t3 { background: #f6d98c; } #cells .c.t2 { background: #bfe3fb; } #cells .c.cur { outline: 3px solid #b3362b; outline-offset: -3px; font-weight: 700; }
+  #cells .h { text-align: center; color: #67736b; padding: 4px 0; font-size: 12px; }
+  #whatif li, #ths li { margin: 4px 0 4px 18px; font-size: 13px; overflow-wrap: anywhere; } .flip { color: #b3362b; font-weight: 700; }
+  .sug { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: 13px; } .sug span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .sug button { flex: none; }
+  .two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 720px) { .two-col { grid-template-columns: minmax(0, 1fr); } .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid .w2 { grid-column: span 2; } h1 { font-size: 22px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>落后两分的暂停</h1>
+  <p class="lead">最后几秒落后、手里有球：投两分追平进加时，还是投三分直接拿下？填上你自己估的命中率，看哪个赢面大、差多少、命中率要变多少结论才会反过来。</p>
+
+  <div class="card">
+    <h2>暂停时白板上写的</h2>
+    <div class="grid">
+      <div class="w2"><label for="label">场景名（可空）</label><input id="label" maxlength="30"></div>
+      <div><label for="down">落后几分</label><select id="down"><option value="1">落后 1 分</option><option value="2">落后 2 分</option><option value="3">落后 3 分</option></select></div>
+      <div><label for="shots">最多还能投几次</label><select id="shots"><option value="1">1 次（只够投一下）</option><option value="2">2 次</option><option value="3">3 次</option><option value="4">4 次</option></select></div>
+      <div><label for="p2">两分命中率 %</label><input id="p2" inputmode="decimal"></div>
+      <div><label for="p3">三分命中率 %</label><input id="p3" inputmode="decimal"></div>
+      <div><label for="ot">加时赛赢的把握 %</label><input id="ot" inputmode="decimal"></div>
+      <div><label for="oreb">没进抢到前场板 %</label><input id="oreb" inputmode="decimal"></div>
+      <div class="w2"><label for="a2">进了之后，对手回一攻得 2 分 %</label><input id="a2" inputmode="decimal"></div>
+      <div class="w2"><label for="a3">对手回一攻得 3 分 %（没时间了两个都填 0）</label><input id="a3" inputmode="decimal"></div>
+    </div>
+    <div class="presets" id="presets"></div>
+    <p class="muted" style="margin-top:8px">数字都是你自己估的；默认和预设是虚构场景，不是哪支球队的真实数据。</p>
+  </div>
+
+  <div class="err" id="error"></div>
+
+  <div id="out">
+    <div class="card board">
+      <h2 id="verdictTitle">该投哪个</h2>
+      <div class="verdict"><div class="mag" id="mag">3</div><div id="big"></div></div>
+      <ul id="facts"></ul>
+    </div>
+
+    <div class="card">
+      <h2>白板上的两条路（第一下怎么投）</h2>
+      <canvas id="tree" width="940" height="420"></canvas>
+      <p class="muted">每条路上的数字 = 走到这一步的概率 × 之后的赢面；没进又抢到板时，按「之后每次都照最优选」继续。</p>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <h2>每一次出手</h2>
+        <div class="tbl"><table id="plan"></table></div>
+        <p class="muted" id="planNote"></p>
+      </div>
+      <div class="card">
+        <h2>按最优打法，最后会怎样</h2>
+        <div class="parts" id="parts"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>命中率换一换：第一下该投什么（点格子代进去）</h2>
+      <div id="cells"></div>
+      <p class="muted">黄 = 投三分，蓝 = 投两分；格子里是「三分赢面 − 两分赢面」百分点。红框是现在的输入。其余输入不变。</p>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <h2>门槛（其余不变，按 0.1% 一格扫出来）</h2>
+        <ul id="ths"></ul>
+      </div>
+      <div class="card">
+        <h2>要是我估错了</h2>
+        <ul id="whatif"></ul>
+      </div>
+    </div>
+
+    <div class="card" id="sugCard">
+      <h2>代进去试试</h2>
+      <div id="sugs"></div>
+    </div>
+
+    <div class="card">
+      <h2>带走</h2>
+      <div class="dl">
+        <button id="dlPNG">结果卡 PNG</button><button id="dlCSV" class="ghost">表格 CSV</button><button id="dlMD" class="ghost">文字 MD</button><button id="dlJSON" class="ghost">备份 JSON</button>
+        <button id="reset" class="ghost">恢复默认</button>
+      </div>
+      <p class="muted" style="margin-top:8px">输入会自动存在这台设备的浏览器里，刷新后还在。</p>
+    </div>
+
+    <div class="card">
+      <h2>这页怎么算的、不管什么</h2>
+      <p class="muted">每次出手只分两分、三分两种；进了这次进攻就结束。没进：按前场篮板率抢回来，还有出手次数就再投，否则按输算。进了还落后（落后 3 投进两分）按输算。打平或领先之后，对手回一攻按你填的得 2 分 / 得 3 分概率：被反超就输，被追平进加时，按加时把握算。每次出手都比较「投两分、投三分，之后都照最优选」哪个赢面大，两种一样时选两分。百分比按千分之一整数、赢面按精确分数计算，只在显示时四舍五入。<br>不管的：加罚和犯规战术、故意罚丢、两分比三分出手快、补篮命中率和第一次不同、对手的防守策略、真实球队数据。这是帮你把直觉摆到桌面上的算账工具，不是战术建议。</p>
+    </div>
+  </div>
+</div>
+
+  <script>
+/* 落后两分的暂停 · 计算核心（纯函数，Node 与浏览器共用）
+ * 最后几秒落后 1–3 分、手里有球：投两分追平，还是投三分直接拿下？
+ * 每次出手只有两分 / 三分两种；没进可能抢到前场板再投（最多 k 次）；进了之后对手可能还有一攻；打平进加时。
+ * 每一次出手都按「后面也照最优选」比较（动态规划），两种一样好时选两分。
+ * 精确性：所有百分比按千分之一整数存，赢面用 BigInt 有理数算，比较不靠浮点；只在显示时四舍五入。
+ * 数据全是你自己估的；本页不内置任何真实球队、球员或命中率。 */
+(function (root) {
+  'use strict';
+  const KEYS = ['label', 'down', 'p2', 'p3', 'ot', 'oreb', 'shots', 'a2', 'a3'];
+  const PCT = ['p2', 'p3', 'ot', 'oreb', 'a2', 'a3'];
+  const MAX_SHOTS = 4;
+  const B = BigInt;
+  const K = 1000n, M = 1000000n;
+  const CATS = ['winReg', 'winOT', 'lostOT', 'counter', 'behind', 'missed'];
+  const CAT_NAME = { winReg: '直接赢（进了，对手回一攻没追回来）', winOT: '进加时后赢', lostOT: '进加时后输', counter: '进了，但被对手回一攻反超', behind: '进了还落后，时间不够', missed: '没进又没抢到板 / 出手次数用完' };
+
+  class InputError extends Error { constructor(msg, field) { super(msg); this.field = field; } }
+
+  const LABEL = { p2: '两分命中率', p3: '三分命中率', ot: '加时赛赢的把握', oreb: '前场篮板率', a2: '对手回一攻得 2 分', a3: '对手回一攻得 3 分' };
+  /* 百分比文本 → 千分之一整数；接受 34、34.5、34%、0 */
+  function parsePct(v, f) {
+    const t = String(v == null ? '' : v).trim().replace(/[％%]$/, '').trim();
+    if (t === '') throw new InputError(LABEL[f] + '没填', f);
+    if (!/^\d{1,3}(\.\d)?$/.test(t)) throw new InputError(LABEL[f] + '「' + String(v).slice(0, 12) + '」看不懂：填 0–100 的数，最多一位小数，比如 34 或 34.5', f);
+    const n = Math.round(Number(t) * 10);
+    if (n > 1000) throw new InputError(LABEL[f] + '不能超过 100%', f);
+    return n;
+  }
+  function parse(s) {
+    if (!s || typeof s !== 'object') throw new InputError('输入为空', 'label');
+    const label = String(s.label == null ? '' : s.label).trim();
+    if (label.length > 30) throw new InputError('场景名最多 30 个字', 'label');
+    const down = Number(String(s.down).trim());
+    if (![1, 2, 3].includes(down)) throw new InputError('落后几分只能选 1、2、3', 'down');
+    const shots = Number(String(s.shots).trim());
+    if (!Number.isInteger(shots) || shots < 1 || shots > MAX_SHOTS) throw new InputError('最多还能投几次：1–' + MAX_SHOTS + ' 的整数', 'shots');
+    const P = { label, D: down, k: shots };
+    for (const f of PCT) P[f] = parsePct(s[f], f);
+    if (P.a2 + P.a3 > 1000) throw new InputError('对手回一攻得 2 分和得 3 分加起来不能超过 100%（现在 ' + pctT(P.a2 + P.a3) + '）', 'a3');
+    return P;
+  }
+
+  /* 千分之一 → 「34.5%」 */
+  function pctT(n) { return (n % 10 ? (n / 10).toFixed(1) : String(n / 10)) + '%'; }
+  /* 有理数 num/den（BigInt，0 ≤ num ≤ den）→ 百分数，保留 1 位小数，四舍五入 */
+  function ratPct(num, den) { const x = (num * 2000n + den) / (2n * den); return Number(x) / 10; }
+  function pctFix(num, den) { return ratPct(num, den).toFixed(1) + '%'; }
+  /* 两个同分母有理数之差 → 百分点文本（带符号，保留 1 位） */
+  function ppDiff(a, b, den) {
+    const d = a - b, s = d < 0n ? -1n : 1n, x = (s * d * 2000n + den) / (2n * den);
+    return (s < 0n && x > 0n ? '−' : '') + (Number(x) / 10).toFixed(1);
+  }
+
+  /* 进球后「落后 m 分」（m ≤ 0 表示领先 −m）的结局分布，分母 1e6 */
+  function after(P, m) {
+    const v = { winReg: 0n, winOT: 0n, lostOT: 0n, counter: 0n, behind: 0n, missed: 0n };
+    if (m > 0) { v.behind = M; return v; }
+    const q = B(P.ot), a2 = B(P.a2), a3 = B(P.a3), none = K - a2 - a3, L = -m;
+    /* 对手不得分 */
+    if (L > 0) v.winReg += none * K; else { v.winOT += none * q; v.lostOT += none * (K - q); }
+    for (const [x, ax] of [[2, a2], [3, a3]]) {
+      if (L - x > 0) v.winReg += ax * K;
+      else if (L - x === 0) { v.winOT += ax * q; v.lostOT += ax * (K - q); }
+      else v.counter += ax * K;
+    }
+    return v;
+  }
+  const win = (v) => v.winReg + v.winOT;
+  function add(a, b) { const o = {}; CATS.forEach((c) => { o[c] = a[c] + b[c]; }); return o; }
+  function mul(a, x) { const o = {}; CATS.forEach((c) => { o[c] = a[c] * x; }); return o; }
+
+  /* 动态规划：V[n] 是还剩 n 次出手、之后都照最优选时的结局分布，分母 den(n) = 1000·1e6^n。
+   * A_s(n) = p_s·W(D−s) + (1−p_s)·o·V(n−1) + (1−p_s)(1−o)·「没进」。 */
+  function solve(P) {
+    const den = [K];
+    const V = [{ winReg: 0n, winOT: 0n, lostOT: 0n, counter: 0n, behind: 0n, missed: K }];
+    const steps = [];
+    const W2 = after(P, P.D - 2), W3 = after(P, P.D - 3);
+    const o = B(P.oreb);
+    for (let n = 1; n <= P.k; n++) {
+      den[n] = den[n - 1] * M;
+      const sc = den[n] / (K * M); /* 1e6^(n−1) */
+      const opt = {};
+      for (const [s, p, W] of [[2, B(P.p2), W2], [3, B(P.p3), W3]]) {
+        let v = mul(W, p * sc);
+        v = add(v, mul(V[n - 1], (K - p) * o));
+        v.missed += (K - p) * (K - o) * K * sc;
+        opt[s] = v;
+      }
+      const pick = win(opt[3]) > win(opt[2]) ? 3 : 2;
+      V[n] = opt[pick];
+      steps[n] = { n, pick, two: opt[2], three: opt[3], den: den[n], tie: win(opt[3]) === win(opt[2]) };
+    }
+    return { V, den, steps, W2, W3 };
+  }
+  /* 只看第一次出手该投哪个（给门槛扫描、格子用） */
+  function firstPick(P) { const S = solve(P), st = S.steps[P.k]; return { pick: st.pick, two: win(st.two), three: win(st.three), den: st.den, tie: st.tie }; }
+
+  /* 扫描某个百分比 f（0–上限每 1 个千分点）下第一次出手投三分的区间。
+   * 两种一样好的点（并列）不算两分也不算三分，归到它前面那一格（开头就并列则归到后面第一个不并列的格）。 */
+  function scan(P, f) {
+    const top = f === 'a2' ? 1000 - P.a3 : f === 'a3' ? 1000 - P.a2 : 1000;
+    const v = [];
+    for (let x = 0; x <= top; x++) { const Q = Object.assign({}, P); Q[f] = x; const r = firstPick(Q); v.push(r.tie ? 0 : r.pick); }
+    let first = v.find((z) => z) || 2;
+    for (let x = 0; x <= top; x++) { if (!v[x]) v[x] = x ? v[x - 1] : first; }
+    const segs = []; let cur = null;
+    for (let x = 0; x <= top; x++) {
+      if (v[x] === 3) { if (cur && cur[1] === x - 1) cur[1] = x; else { cur = [x, x]; segs.push(cur); } }
+    }
+    return segs;
+  }
+  /* 把区间翻成一句门槛；kind: 'suffix'（够高才投三分）/'prefix'（够低才投三分）/'none'/'all'/'mixed' */
+  function threshold(P, f) {
+    const segs = scan(P, f), top = (f === 'a2' ? 1000 - P.a3 : f === 'a3' ? 1000 - P.a2 : 1000);
+    if (!segs.length) return { f, kind: 'none', segs };
+    if (segs.length === 1 && segs[0][0] === 0 && segs[0][1] === top) return { f, kind: 'all', segs };
+    if (segs.length === 1 && segs[0][1] === top) return { f, kind: 'suffix', at: segs[0][0], segs };
+    if (segs.length === 1 && segs[0][0] === 0) return { f, kind: 'prefix', at: segs[0][1], segs };
+    return { f, kind: 'mixed', segs };
+  }
+  function thText(t) {
+    const nm = LABEL[t.f];
+    if (t.kind === 'none') return nm + '从 0 到 100% 都该投两分';
+    if (t.kind === 'all') return nm + '从 0 到 100% 都该投三分';
+    if (t.kind === 'suffix') return nm + '到 ' + pctT(t.at) + ' 及以上就该投三分，低于它投两分';
+    if (t.kind === 'prefix') return nm + '在 ' + pctT(t.at) + ' 及以下该投三分，高于它投两分';
+    return nm + '投三分的区间不连续：' + t.segs.map((s) => pctT(s[0]) + '–' + pctT(s[1])).join('、');
+  }
+
+  /* 决策树用：第一下投 s 时，三条去向各贡献多少赢面（同一分母，精确） */
+  function branches(R) {
+    const P = R.P, S = R.S, n = P.k, den = S.den[n], sc = den / (K * M);
+    return [2, 3].map((s) => {
+      const p = B(s === 2 ? P.p2 : P.p3), W = s === 2 ? S.W2 : S.W3, o = B(P.oreb);
+      const made = p * win(W) * sc;
+      const again = n > 1 ? (K - p) * o * win(S.V[n - 1]) : 0n;
+      const tot = win(s === 2 ? S.steps[n].two : S.steps[n].three);
+      return { s, p: P[s === 2 ? 'p2' : 'p3'], made, again, tot, den,
+        madeT: pctFix(made, den), againT: pctFix(again, den), totT: pctFix(tot, den),
+        afterWin: pctFix(win(W), M), after: scoreText(P.D - s), missP: 1000 - (s === 2 ? P.p2 : P.p3), more: n > 1, nextWin: n > 1 ? pctFix(win(S.V[n - 1]), S.den[n - 1]) : '0.0%' };
+    });
+  }
+  const SHOT = { 2: '投两分', 3: '投三分' };
+  function calculate(s) {
+    const P = parse(s);
+    const S = solve(P), st = S.steps[P.k], den = st.den;
+    const best = S.V[P.k], bw = win(best);
+    const pick = st.pick, other = pick === 2 ? 3 : 2;
+    const ow = win(pick === 2 ? st.three : st.two);
+    const R = { P, S, pick, tie: st.tie, den, best, other };
+    R.winPct = pctFix(bw, den);
+    R.twoPct = pctFix(win(st.two), den); R.threePct = pctFix(win(st.three), den);
+    R.gap = ppDiff(bw, ow, den);
+    R.parts = CATS.map((c) => ({ id: c, name: CAT_NAME[c], pct: pctFix(best[c], den), num: best[c] })).filter((x) => x.num > 0n);
+    R.plan = [];
+    for (let n = P.k; n >= 1; n--) {
+      const x = S.steps[n];
+      R.plan.push({ i: P.k - n + 1, left: n, pick: x.pick, tie: x.tie, two: pctFix(win(x.two), x.den), three: pctFix(win(x.three), x.den), gap: ppDiff(win(x.three), win(x.two), x.den) });
+    }
+    R.switches = R.plan.some((x) => x.pick !== pick);
+    /* 进了之后会怎样（给决策树用） */
+    R.afterTwo = { m: P.D - 2, v: S.W2 }; R.afterThree = { m: P.D - 3, v: S.W3 };
+    R.th = { p3: threshold(P, 'p3'), p2: threshold(P, 'p2'), ot: threshold(P, 'ot') };
+    R.facts = facts(R);
+    R.whatif = whatIf(P);
+    R.grid = grid(P);
+    return R;
+  }
+  function scoreText(m) { return m > 0 ? '还落后 ' + m + ' 分' : m === 0 ? '打平' : '领先 ' + (-m) + ' 分'; }
+  function afterText(P, m, v) {
+    if (m > 0) return scoreText(m) + '，没时间了，按输算';
+    return scoreText(m) + '：对手回一攻之后，赢 ' + pctFix(win(v), M) + (v.winOT ? '（其中加时赢 ' + pctFix(v.winOT, M) + '）' : '');
+  }
+  function gapText(g) { return g === '0.0' ? '不到 0.1' : g; }
+  function headline(R) {
+    if (R.tie) return '两种一样：投两分、投三分赢面都是 ' + R.winPct + '（本页并列时选两分）';
+    return SHOT[R.pick] + '：赢面 ' + R.winPct + '，比' + SHOT[R.other] + '高 ' + gapText(R.gap) + ' 个百分点';
+  }
+  function facts(R) {
+    const P = R.P, L = [];
+    L.push('落后 ' + P.D + ' 分，最多投 ' + P.k + ' 次：投两分赢面 ' + R.twoPct + '，投三分赢面 ' + R.threePct + '（都按之后每次照最优选）');
+    L.push('两分进了 → ' + afterText(P, P.D - 2, R.S.W2));
+    L.push('三分进了 → ' + afterText(P, P.D - 3, R.S.W3));
+    const t = R.th.p3;
+    L.push('门槛：' + thText(t) + '（其余不变）');
+    if (R.switches) L.push('注意：后面几次出手的最优选和第一次不一样，见下面「每一次出手」');
+    return L;
+  }
+  /* 「要是我估错了」：每条只改一个量 */
+  function clampPct(x) { return Math.max(0, Math.min(1000, x)); }
+  function whatIf(P) {
+    const rows = [];
+    const base = firstPick(P);
+    const tries = [['p3', -50, '三分命中率低估了 5 个百分点'], ['p3', 50, '三分命中率高估了 5 个百分点'], ['p2', 100, '两分命中率其实高 10 个百分点'], ['ot', 150, '加时把握其实高 15 个百分点']];
+    for (const [f, dx, why] of tries) {
+      const Q = Object.assign({}, P); Q[f] = clampPct(P[f] + dx);
+      if (Q[f] === P[f]) continue;
+      const r = firstPick(Q);
+      rows.push({ f, from: P[f], to: Q[f], why, text: LABEL[f] + ' ' + pctT(P[f]) + ' → ' + pctT(Q[f]), pick: r.pick, flip: r.pick !== base.pick, win: pctFix(r.pick === 3 ? r.three : r.two, r.den) });
+    }
+    return rows;
+  }
+  /* p2 × p3 格子：当前值 ±10 个百分点，步长 5 */
+  function axis(v) {
+    const out = [];
+    for (const d of [-100, -50, 0, 50, 100]) { const x = v + d; if (x >= 0 && x <= 1000) out.push(x); }
+    return out;
+  }
+  function grid(P) {
+    const rows = axis(P.p2), cols = axis(P.p3);
+    return { rows, cols, cells: rows.map((p2) => cols.map((p3) => {
+      const Q = Object.assign({}, P, { p2, p3 }), r = firstPick(Q);
+      return { p2, p3, pick: r.pick, gap: ppDiff(r.three, r.two, r.den), cur: p2 === P.p2 && p3 === P.p3 };
+    })) };
+  }
+
+  /* 输入状态 → 修改一个百分比后的状态（文本），给建议与格子代回 */
+  function withPct(s, patch) {
+    const c = JSON.parse(JSON.stringify(s));
+    for (const f of Object.keys(patch)) c[f] = (patch[f] % 10 ? (patch[f] / 10).toFixed(1) : String(patch[f] / 10));
+    return c;
+  }
+  /* 建议：从当前值往门槛方向一格一格挪（其余不变），找第一个让第一下「严格」改成另一种出手的值（并列不算翻转） */
+  function strictFlip(P, f, pick) {
+    const top = f === 'a2' ? 1000 - P.a3 : f === 'a3' ? 1000 - P.a2 : 1000;
+    let best = null;
+    for (const dir of [-1, 1]) {
+      for (let x = P[f] + dir; x >= 0 && x <= top; x += dir) {
+        const Q = Object.assign({}, P); Q[f] = x;
+        const r = firstPick(Q);
+        if (!r.tie && r.pick !== pick) { if (best == null || Math.abs(x - P[f]) < Math.abs(best - P[f])) best = x; break; }
+      }
+    }
+    return best;
+  }
+  const SUG_WORD = { p3: '三分命中率', p2: '两分命中率', ot: '加时把握' };
+  function suggestions(s, R) {
+    const P = R.P, out = [];
+    for (const f of ['p3', 'ot', 'p2']) {
+      const x = strictFlip(P, f, R.pick);
+      if (x == null) continue;
+      const c = withPct(s, { [f]: x }), r2 = firstPick(parse(c));
+      const dir = x < P[f] ? ' 降到 ' : ' 提到 ';
+      out.push({ id: f, text: SUG_WORD[f] + '从 ' + pctT(P[f]) + dir + pctT(x) + '，第一下就该改成' + SHOT[r2.pick] + '（赢面 ' + pctFix(r2.pick === 3 ? r2.three : r2.two, r2.den) + '）。代进去看看', apply: c });
+    }
+    if (P.k < MAX_SHOTS && P.oreb > 0) {
+      const c = JSON.parse(JSON.stringify(s)); c.shots = String(P.k + 1);
+      const r2 = calculate(c);
+      if (r2.winPct !== R.winPct || r2.pick !== R.pick) out.push({ id: 'shots', text: '要是能多抢出一次出手（' + P.k + ' → ' + (P.k + 1) + ' 次）：赢面 ' + R.winPct + ' → ' + r2.winPct + '，第一下' + SHOT[r2.pick], apply: c });
+    }
+    return out;
+  }
+
+  /* —— 导出 —— */
+  function csvCell(x) { const t = String(x); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }
+  function inputRows(P) {
+    return [['落后几分', P.D], ['两分命中率', pctT(P.p2)], ['三分命中率', pctT(P.p3)], ['加时赛赢的把握', pctT(P.ot)], ['前场篮板率', pctT(P.oreb)], ['最多还能投几次', P.k], ['对手回一攻得 2 分', pctT(P.a2)], ['对手回一攻得 3 分', pctT(P.a3)]];
+  }
+  function toCSV(R, when) {
+    const P = R.P, L = [];
+    L.push(['落后两分的暂停', P.label, '导出 ' + when].map(csvCell).join(','));
+    L.push('');
+    L.push('输入,值'); inputRows(P).forEach((r) => L.push(r.map(csvCell).join(',')));
+    L.push(''); L.push('结论,' + csvCell(headline(R)));
+    L.push(''); L.push('第几次出手,还剩几次,投两分赢面,投三分赢面,三分减两分(百分点),该投');
+    R.plan.forEach((x) => L.push([x.i, x.left, x.two, x.three, x.gap, x.tie ? '一样（选两分）' : SHOT[x.pick]].map(csvCell).join(',')));
+    L.push(''); L.push('结局拆分（按最优打法）,概率'); R.parts.forEach((x) => L.push([x.name, x.pct].map(csvCell).join(',')));
+    L.push(''); L.push('门槛'); ['p3', 'p2', 'ot'].forEach((f) => L.push(csvCell(thText(R.th[f]))));
+    L.push(''); L.push(['两分\\三分'].concat(R.grid.cols.map(pctT)).map(csvCell).join(','));
+    R.grid.cells.forEach((row, i) => L.push([pctT(R.grid.rows[i])].concat(row.map((c) => SHOT[c.pick] + ' ' + c.gap)).map(csvCell).join(',')));
+    return '\ufeff' + L.join('\n') + '\n';
+  }
+  function toMD(R, when, sg) {
+    const P = R.P, L = [];
+    L.push('# 落后两分的暂停' + (P.label ? '：' + P.label : ''));
+    L.push(''); L.push('导出时间：' + when + '。所有命中率和把握都是自己估的。');
+    L.push(''); L.push('## 结论'); L.push(''); L.push(headline(R)); L.push('');
+    R.facts.forEach((f) => L.push('- ' + f));
+    L.push(''); L.push('## 输入'); L.push(''); L.push('| 项 | 值 |'); L.push('|---|---|');
+    inputRows(P).forEach((r) => L.push('| ' + r[0] + ' | ' + r[1] + ' |'));
+    L.push(''); L.push('## 每一次出手'); L.push(''); L.push('| 第几次 | 还剩 | 投两分 | 投三分 | 三分−两分 | 该投 |'); L.push('|---|---|---|---|---|---|');
+    R.plan.forEach((x) => L.push('| ' + x.i + ' | ' + x.left + ' | ' + x.two + ' | ' + x.three + ' | ' + x.gap + ' | ' + (x.tie ? '一样（选两分）' : SHOT[x.pick]) + ' |'));
+    L.push(''); L.push('## 结局拆分'); L.push(''); R.parts.forEach((x) => L.push('- ' + x.name + '：' + x.pct));
+    L.push(''); L.push('## 门槛'); L.push(''); ['p3', 'p2', 'ot'].forEach((f) => L.push('- ' + thText(R.th[f])));
+    if (sg && sg.length) { L.push(''); L.push('## 可以试的'); L.push(''); sg.forEach((x) => L.push('- ' + x.text)); }
+    L.push(''); L.push('> 模型只分两分 / 三分两种出手，不算加罚、犯规战术和出手耗时；门槛是在其余输入不变时按 0.1% 一格扫出来的。');
+    return L.join('\n') + '\n';
+  }
+  function toJSON(R, s) {
+    return { app: '落后两分的暂停', input: s, result: {
+      pick: R.tie ? 'tie' : SHOT[R.pick], win: R.winPct, two: R.twoPct, three: R.threePct, gapPoints: R.gap,
+      plan: R.plan.map((x) => ({ shot: x.i, left: x.left, two: x.two, three: x.three, pick: SHOT[x.pick], tie: x.tie })),
+      parts: R.parts.map((x) => ({ outcome: x.name, pct: x.pct })),
+      thresholds: { p3: thText(R.th.p3), p2: thText(R.th.p2), ot: thText(R.th.ot) },
+    } };
+  }
+
+  const DEFAULT = { label: '业余联赛最后 8 秒（虚构）', down: '2', p2: '50', p3: '30', ot: '50', oreb: '25', shots: '2', a2: '8', a3: '4' };
+  const PRESETS = [
+    ['默认：落后 2，两分五成、三分三成', DEFAULT],
+    ['只剩 2 秒、只能投一下', { label: '只剩 2 秒（虚构）', down: '2', p2: '45', p3: '28', ot: '50', oreb: '0', shots: '1', a2: '0', a3: '0' }],
+    ['加时我们体能不行', { label: '加时肯定输（虚构）', down: '2', p2: '55', p3: '30', ot: '30', oreb: '20', shots: '2', a2: '10', a3: '5' }],
+    ['落后 3，追平还是…', { label: '落后 3（虚构）', down: '3', p2: '50', p3: '33', ot: '50', oreb: '25', shots: '2', a2: '8', a3: '4' }],
+    ['落后 1，对手还剩时间', { label: '落后 1、对手还有 6 秒（虚构）', down: '1', p2: '48', p3: '33', ot: '50', oreb: '25', shots: '2', a2: '35', a3: '10' }],
+  ];
+
+  const API = { branches, strictFlip, gapText, KEYS, PCT, MAX_SHOTS, CATS, InputError, parse, parsePct, pctT, ratPct, pctFix, ppDiff, after, win, solve, firstPick, scan, threshold, thText, calculate, headline, suggestions, whatIf, grid, withPct, scoreText, afterText, toCSV, toMD, toJSON, SHOT, LABEL, CAT_NAME, DEFAULT, PRESETS };
+  root.AppCore = API;
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+  </script>
+  <script>
+/* 落后两分的暂停 · 界面层 */
+(function () {
+  'use strict';
+  const C = window.AppCore;
+  const KEY = 'down-two-timeout:v1';
+  const NAME = '落后两分的暂停';
+  const copy = (o) => JSON.parse(JSON.stringify(o));
+  const { DEFAULT, PRESETS, KEYS, SHOT, pctT } = C;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const FF = '"PingFang SC","Microsoft YaHei",sans-serif';
+  const COL = { board: '#23382d', chalk: '#eef5ef', dim: '#a9c4b1', three: '#f2c14e', two: '#8fd0ff', lose: '#e58a7f', ink: '#1f2622', txt: '#67736b' };
+  const PART_COL = { winReg: '#2c7a4b', winOT: '#6fb38a', lostOT: '#c9a24a', counter: '#d0694f', behind: '#9b8f80', missed: '#b8c2bb' };
+  let state = copy(DEFAULT);
+  let last = null;
+
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 隐私模式忽略 */ } }
+  function load() {
+    try {
+      const o = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+      const s = {};
+      for (const k of KEYS) {
+        if (o[k] != null && typeof o[k] === 'object') return null;
+        s[k] = o[k] == null ? '' : String(o[k]).slice(0, 60);
+      }
+      return s;
+    } catch (e) { return null; }
+  }
+  function fill() { KEYS.forEach((k) => { $(k).value = state[k]; }); }
+
+  function bigText(R) {
+    if (R.tie) return '两种一样：赢面都是 <b>' + R.winPct + '</b>（并列时本页选两分）';
+    return '<b>' + SHOT[R.pick] + '</b>：赢面 <b>' + R.winPct + '</b>，比' + SHOT[R.other] + '高 <b>' + C.gapText(R.gap) + '</b> 个百分点';
+  }
+  const plain = (h) => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
+
+  function planHTML(R) {
+    let h = '<tr><th>第几次出手</th><th>还剩</th><th>投两分</th><th>投三分</th><th>该投</th></tr>';
+    R.plan.forEach((x) => { h += '<tr><td>第 ' + x.i + ' 次</td><td>' + x.left + ' 次</td><td>' + x.two + '</td><td>' + x.three + '</td><td class="pk">' + (x.tie ? '一样（选两分）' : SHOT[x.pick]) + '</td></tr>'; });
+    return h;
+  }
+  function partsHTML(R) {
+    return R.parts.map((x) => '<div class="prow"><span>' + esc(x.name) + '</span><div class="bar"><i style="width:' + Math.max(0.5, C.ratPct(x.num, R.den)) + '%;background:' + PART_COL[x.id] + '"></i></div><b>' + x.pct + '</b></div>').join('');
+  }
+  function cellsHTML(R) {
+    const G = R.grid;
+    let h = '<div class="h">两分＼三分</div>' + G.cols.map((c) => '<div class="h">' + pctT(c) + '</div>').join('');
+    G.cells.forEach((row, i) => {
+      h += '<div class="h">' + pctT(G.rows[i]) + '</div>';
+      row.forEach((c) => { h += '<button class="c t' + c.pick + (c.cur ? ' cur' : '') + '" data-p2="' + c.p2 + '" data-p3="' + c.p3 + '" aria-label="两分 ' + pctT(c.p2) + '、三分 ' + pctT(c.p3) + '：' + SHOT[c.pick] + '">' + (c.pick === 3 ? '三分' : '两分') + '<br>' + c.gap + '</button>'; });
+    });
+    return h;
+  }
+  function whatifHTML(R) {
+    if (!R.whatif.length) return '<li>没有可以挪动的量（都在 0 或 100%）</li>';
+    return R.whatif.map((w) => '<li>' + esc(w.why) + '（' + esc(w.text) + '）：第一下' + SHOT[w.pick] + '，赢面 ' + w.win + (w.flip ? ' <span class="flip">结论反过来</span>' : '，结论不变') + '</li>').join('');
+  }
+
+  /* —— 白板决策树 —— */
+  function fitText(g, t, w) { let s = String(t); if (g.measureText(s).width <= w) return s; while (s.length > 1 && g.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; }
+  function drawTree(g, R, W, H, fs) {
+    const P = R.P, br = C.branches(R);
+    g.fillStyle = COL.board; g.fillRect(0, 0, W, H);
+    const narrow = W < 560, lh = Math.round(fs * 1.45);
+    g.font = 'bold ' + (fs + 3) + 'px ' + FF;
+    const rl = ['落后 ' + P.D + ' 分', '还能投 ' + P.k + ' 次'];
+    const x0 = narrow ? 8 : 18, gap = narrow ? 12 : 30;
+    const rootW = Math.ceil(Math.max(...rl.map((t) => g.measureText(t).width))) + 14;
+    const colW = (W - x0 - rootW - gap * 2 - 10) / 2;
+    const cx1 = x0 + rootW + gap, cx2 = cx1 + colW + gap;
+    const yMid = H / 2;
+    g.fillStyle = COL.chalk; g.textBaseline = 'middle';
+    const rh = lh * 2 + 18;
+    g.strokeStyle = COL.chalk; g.lineWidth = 2;
+    g.strokeRect(x0, yMid - rh / 2, rootW, rh);
+    rl.forEach((t, i) => g.fillText(t, x0 + 7, yMid - lh / 2 - 1 + i * (lh + 2)));
+    const lanes = [{ b: br[0], y: H * 0.27, c: COL.two }, { b: br[1], y: H * 0.73, c: COL.three }];
+    for (const L of lanes) {
+      const b = L.b, best = !R.tie && b.s === R.pick || R.tie && b.s === 2;
+      g.strokeStyle = L.c; g.lineWidth = best ? 5 : 2; g.setLineDash(best ? [] : [6, 5]);
+      g.beginPath(); g.moveTo(x0 + rootW, yMid); g.lineTo(cx1, L.y); g.stroke(); g.setLineDash([]);
+      /* 出手框 */
+      const bh = lh * 3 + 16;
+      g.fillStyle = L.c; g.fillRect(cx1, L.y - bh / 2, colW, bh);
+      g.fillStyle = COL.board; g.font = 'bold ' + (fs + 3) + 'px ' + FF;
+      g.fillText(fitText(g, SHOT[b.s] + (best ? (R.tie ? '（并列）' : ' ✓') : ''), colW - 12), cx1 + 8, L.y - lh);
+      g.font = (fs + 1) + 'px ' + FF;
+      g.fillText(fitText(g, '命中 ' + pctT(b.p), colW - 12), cx1 + 8, L.y);
+      g.font = 'bold ' + (fs + 2) + 'px ' + FF;
+      g.fillText(fitText(g, '赢面 ' + b.totT, colW - 12), cx1 + 8, L.y + lh);
+      /* 两个去向 */
+      const outs = [
+        { t1: '进了 → ' + b.after, t2: (P.D - b.s > 0 ? '按输算' : '之后赢 ' + b.afterWin), t3: '贡献 ' + b.madeT, dy: -1 },
+        { t1: '没进（' + pctT(b.missP) + '）', t2: b.more ? '抢到板 ' + pctT(P.oreb) + ' 再投' : '没有下一次了', t3: b.more ? '贡献 ' + b.againT : '贡献 0.0%', dy: 1 },
+      ];
+      const oh = lh * 3 + 8, sp = oh / 2 + 5;
+      for (const o of outs) {
+        const oy = L.y + o.dy * sp;
+        g.strokeStyle = L.c; g.lineWidth = 1.5;
+        g.beginPath(); g.moveTo(cx1 + colW, L.y); g.lineTo(cx2, oy); g.stroke();
+        g.strokeStyle = COL.dim; g.strokeRect(cx2, oy - oh / 2, colW, oh);
+        g.fillStyle = COL.chalk; g.font = (fs + 1) + 'px ' + FF;
+        g.fillText(fitText(g, o.t1, colW - 10), cx2 + 6, oy - lh);
+        g.fillStyle = COL.dim; g.font = fs + 'px ' + FF;
+        g.fillText(fitText(g, o.t2, colW - 10), cx2 + 6, oy);
+        g.fillStyle = COL.chalk; g.font = 'bold ' + fs + 'px ' + FF;
+        g.fillText(fitText(g, o.t3, colW - 10), cx2 + 6, oy + lh);
+      }
+    }
+    g.textBaseline = 'alphabetic';
+  }
+  function sized(id, hDesk, hMob) {
+    const cv = $(id), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = W < 560 ? hMob : hDesk;
+    cv.style.height = H + 'px'; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); return { g, W, H, fs: W < 560 ? 10 : 12 };
+  }
+  function renderCanvas(R) { const c = sized('tree', 340, 300); drawTree(c.g, R, c.W, c.H, c.fs); }
+
+  function sugList(sg) {
+    $('sugCard').style.display = sg.length ? '' : 'none';
+    $('sugs').innerHTML = sg.map((s, k) => '<div class="sug"><span>' + esc(s.text) + '</span><button class="ghost" data-sug="' + s.id + '" data-k="' + k + '">代回</button></div>').join('');
+    [].forEach.call($('sugs').querySelectorAll('button'), (b) => b.addEventListener('click', () => { state = copy(sg[+b.dataset.k].apply); fill(); run(); }));
+  }
+
+  function run() {
+    document.querySelectorAll('.bad').forEach((el) => el.classList.remove('bad'));
+    $('error').style.display = 'none';
+    try {
+      const R = C.calculate(state);
+      const sg = C.suggestions(state, R);
+      $('out').style.display = '';
+      $('mag').textContent = R.tie ? '一样' : String(R.pick); $('mag').className = 'mag' + (R.tie ? ' tie' : R.pick === 2 ? ' two' : '');
+      $('verdictTitle').textContent = state.label && String(state.label).trim() ? '该投哪个 · ' + String(state.label).trim() : '该投哪个';
+      $('big').innerHTML = bigText(R);
+      $('facts').innerHTML = R.facts.map((f) => '<li>' + esc(f) + '</li>').join('');
+      $('plan').innerHTML = planHTML(R);
+      $('planNote').textContent = R.switches ? '后面几次的最优选和第一次不一样：第一下没进、抢到板之后，局面变了。' : (R.P.k > 1 ? '每一次都照同一个选法。' : '只够投一下，没有补篮。');
+      $('parts').innerHTML = partsHTML(R);
+      $('cells').style.gridTemplateColumns = '64px repeat(' + R.grid.cols.length + ', minmax(0, 1fr))';
+      $('cells').innerHTML = cellsHTML(R);
+      $('ths').innerHTML = ['p3', 'p2', 'ot'].map((f) => '<li>' + esc(C.thText(R.th[f])) + '</li>').join('');
+      $('whatif').innerHTML = whatifHTML(R);
+      last = { r: R, sg };
+      renderCanvas(R); sugList(sg);
+    } catch (e) {
+      last = null;
+      if (e.field && $(e.field)) $(e.field).classList.add('bad');
+      $('error').textContent = '算不了：' + e.message; $('error').style.display = 'block';
+      $('out').style.display = 'none';
+    }
+    save();
+  }
+
+  /* ── 导出 ── */
+  function stamp() { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
+  function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+  function wrap(g, t, w) {
+    const NOHEAD = '，。、；：！？）」』”%·→｜/';
+    const out = []; let line = [];
+    const toks = String(t).match(/[0-9][0-9.,:%]*|[A-Za-z_][A-Za-z0-9_.\-]*|[\s\S]/g) || [];
+    const width = (a) => g.measureText(a.join('')).width;
+    for (const tk of toks) {
+      if (line.length && width(line.concat([tk])) > w) {
+        const carry = [tk];
+        while (line.length > 1 && (NOHEAD.indexOf(carry[0][0]) >= 0 || '（「『“'.indexOf(line[line.length - 1]) >= 0)) carry.unshift(line.pop());
+        out.push(line.join(''));
+        line = carry; if (/^\s+$/.test(line[0])) line.shift();
+      } else line.push(tk);
+    }
+    if (line.length) out.push(line.join('')); return out;
+  }
+  function drawPNG(Lx) {
+    const R = Lx.r, P = R.P;
+    const Wd = 1080, H = 1350, X = 64, TW = 952;
+    const cv = document.createElement('canvas'); cv.width = Wd; cv.height = H;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#eef1ee'; g.fillRect(0, 0, Wd, H);
+    g.fillStyle = '#ffffff'; g.fillRect(32, 32, Wd - 64, H - 64);
+    g.fillStyle = COL.txt; g.font = '22px ' + FF;
+    g.fillText(fitText(g, NAME + (P.label ? ' · ' + P.label : ''), TW), X, 88);
+    g.fillStyle = COL.ink;
+    let bf = 44; g.font = 'bold ' + bf + 'px ' + FF;
+    const bt = plain(bigText(R));
+    while (bf > 28 && g.measureText(bt).width > TW) { bf -= 2; g.font = 'bold ' + bf + 'px ' + FF; }
+    let y = 156;
+    wrap(g, bt, TW).slice(0, 2).forEach((l) => { g.fillText(l, X, y); y += bf + 10; });
+    y += 4;
+    g.save(); g.translate(X, y); drawTree(g, R, TW, 460, 19); g.restore(); y += 484;
+    g.font = '23px ' + FF; g.fillStyle = COL.ink;
+    for (const f of R.facts) { const ls = wrap(g, '· ' + f, TW); if (y + ls.length * 32 > H - 130) break; ls.forEach((l) => { g.fillText(l, X, y); y += 32; }); y += 3; }
+    y += 8;
+    if (P.k > 1 && y + 80 < H - 130) {
+      g.fillStyle = '#1f5e43'; g.font = 'bold 22px ' + FF; g.fillText('每一次出手', X, y + 4); y += 36; g.font = '21px ' + FF; g.fillStyle = COL.ink;
+      for (const x of R.plan) { if (y + 30 > H - 130) break; g.fillText(fitText(g, '第 ' + x.i + ' 次（还剩 ' + x.left + ' 次）：投两分 ' + x.two + '，投三分 ' + x.three + ' → ' + (x.tie ? '一样（选两分）' : SHOT[x.pick]), TW), X, y); y += 30; }
+      y += 8;
+    }
+    if (Lx.sg.length && y + 70 < H - 110) { g.fillStyle = '#1f5e43'; g.font = 'bold 22px ' + FF; g.fillText('结论什么时候会反过来', X, y + 4); y += 36; g.font = '21px ' + FF; g.fillStyle = COL.ink; }
+    for (const sg of Lx.sg) { const ls = wrap(g, '· ' + sg.text.replace(/。代进去看看$/, ''), TW); if (y + ls.length * 30 > H - 110) break; ls.forEach((l) => { g.fillText(l, X, y); y += 30; }); y += 3; }
+    g.fillStyle = COL.txt; g.font = '18px ' + FF;
+    ['只分两分 / 三分两种出手，不算加罚与犯规战术；命中率是自己估的。', '默认数据为虚构示例，不是战术建议。'].forEach((l, i) => g.fillText(fitText(g, l, TW), X, H - 74 + i * 27));
+    return Promise.resolve(cv);
+  }
+  function backup() { const j = C.toJSON(last.r, copy(state)); j.version = 1; j.savedAt = stamp(); return j; }
+
+  function init() {
+    let dt = null;
+    const later = () => { save(); clearTimeout(dt); dt = setTimeout(run, 200); };
+    KEYS.forEach((k) => { const el = $(k); el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => { state[k] = el.value; if (el.tagName === 'SELECT') run(); else later(); }); });
+    $('cells').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-p2]'); if (!b) return;
+      state = C.withPct(state, { p2: +b.dataset.p2, p3: +b.dataset.p3 }); fill(); run();
+    });
+    PRESETS.forEach((p) => {
+      const b = document.createElement('button'); b.className = 'ghost'; b.textContent = p[0];
+      b.addEventListener('click', () => { state = copy(p[1]); fill(); run(); });
+      $('presets').appendChild(b);
+    });
+    $('reset').addEventListener('click', () => { state = copy(DEFAULT); fill(); run(); });
+    $('dlCSV').addEventListener('click', () => { if (last) download(NAME + '.csv', new Blob([C.toCSV(last.r, stamp())], { type: 'text/csv;charset=utf-8' })); });
+    $('dlMD').addEventListener('click', () => { if (last) download(NAME + '.md', new Blob([C.toMD(last.r, stamp(), last.sg)], { type: 'text/markdown;charset=utf-8' })); });
+    $('dlJSON').addEventListener('click', () => { if (last) download(NAME + '-备份.json', new Blob([JSON.stringify(backup(), null, 2)], { type: 'application/json' })); });
+    $('dlPNG').addEventListener('click', () => { if (last) drawPNG(last).then((cv2) => cv2.toBlob((b) => download(NAME + '-1080x1350.png', b), 'image/png')); });
+    let rt = null; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (last) renderCanvas(last.r); }, 150); });
+    state = load() || copy(DEFAULT);
+    fill(); run();
+    window.__ex = { last: () => last, state: () => state, presets: PRESETS, DEFAULT, drawPNG, backup, bigPlain: () => plain(bigText(last.r)) };
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+
+  </script>
+</body>
+</html>
